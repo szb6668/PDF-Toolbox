@@ -1,0 +1,8 @@
+﻿tkinterdnd2
+Pillow
+send2trash
+pytesseract
+PyPDF2
+comtypes
+pymupdf
+pywin32
