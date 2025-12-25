@@ -25,6 +25,9 @@ except ImportError:
 
 # ================= 配置区域 =================
 TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+OCR_BASE_ZOOM = 2.0
+# 超过该像素数会自动降采样以减少卡顿与内存占用（None 表示不限制）
+OCR_MAX_PIXELS = 8_000_000
 # ===========================================
 
 class PDFConverterApp(TkinterDnD.Tk):
@@ -84,14 +87,23 @@ class PDFConverterApp(TkinterDnD.Tk):
         try:
             for i in range(total_pages):
                 page = doc.load_page(i)
-                # 渲染为高分辨率图片 (zoom=2 表示 2 倍分辨率，提升 OCR 准确率)
-                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+                # 渲染为高分辨率图片，超出上限则动态降采样以减少卡顿与内存占用
+                zoom = OCR_BASE_ZOOM
+                if OCR_MAX_PIXELS:
+                    rect = page.rect
+                    base_pixels = rect.width * rect.height
+                    if base_pixels > 0:
+                        target_zoom = (OCR_MAX_PIXELS / base_pixels) ** 0.5
+                        if zoom * zoom * base_pixels > OCR_MAX_PIXELS:
+                            zoom = min(zoom, target_zoom)
+                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
                 
                 # 将 fitz 的 pixmap 转换为 PIL Image
                 mode = "RGBA" if pix.alpha else "RGB"
                 img = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
                 if mode == "RGBA":
                     img = img.convert("RGB")
+                img = self._downscale_image_for_ocr(img)
 
                 # 调用 Tesseract 生成单页 PDF
                 pdf_bytes = pytesseract.image_to_pdf_or_hocr(img, extension='pdf', lang='chi_sim+eng')
@@ -431,7 +443,10 @@ class PDFConverterApp(TkinterDnD.Tk):
                 temp_pdfs = []
                 for i, p in enumerate(self.img_paths):
                     self.update_img_status(f"OCR 识别中 {i+1}/{total}...")
-                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(p, extension='pdf', lang='chi_sim+eng')
+                    with Image.open(p) as img:
+                        img = img.convert("RGB") if img.mode != "RGB" else img.copy()
+                    img = self._downscale_image_for_ocr(img)
+                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(img, extension='pdf', lang='chi_sim+eng')
                     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
                         tmp = tmp_file.name
                         tmp_file.write(pdf_bytes)
@@ -606,6 +621,16 @@ class PDFConverterApp(TkinterDnD.Tk):
             if self._ppt_supported():
                 pythoncom.CoUninitialize()
             self.after(0, lambda: self.btn_convert_doc.config(state=tk.NORMAL))
+
+    def _downscale_image_for_ocr(self, img):
+        if not OCR_MAX_PIXELS:
+            return img
+        pixels = img.width * img.height
+        if pixels <= OCR_MAX_PIXELS:
+            return img
+        scale = (OCR_MAX_PIXELS / pixels) ** 0.5
+        new_size = (max(1, int(img.width * scale)), max(1, int(img.height * scale)))
+        return img.resize(new_size, Image.Resampling.LANCZOS)
 
     def _confirm_overwrite(self, path):
         result = {"value": False}
