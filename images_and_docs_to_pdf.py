@@ -8,8 +8,14 @@ from send2trash import send2trash
 import threading 
 import pytesseract 
 from PyPDF2 import PdfMerger, PdfReader, PdfWriter
-import comtypes.client 
-import pythoncom 
+import tempfile
+
+try:
+    import comtypes.client as comtypes_client
+    import pythoncom
+except ImportError:
+    comtypes_client = None
+    pythoncom = None
 
 # 尝试导入 PyMuPDF，用于 PDF 转图片
 try:
@@ -19,6 +25,9 @@ except ImportError:
 
 # ================= 配置区域 =================
 TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+OCR_BASE_ZOOM = 2.0
+# 超过该像素数会自动降采样以减少卡顿与内存占用（None 表示不限制）
+OCR_MAX_PIXELS = 8_000_000
 # ===========================================
 
 class PDFConverterApp(TkinterDnD.Tk):
@@ -27,6 +36,9 @@ class PDFConverterApp(TkinterDnD.Tk):
 
         self.title("全能 PDF 工具箱 (OCR | 文档合并 | 双层PDF转换)")
         self.geometry("1000x800")
+
+        self.img_output_dir = None
+        self.doc_output_dir = None
         
         # Tesseract 设置
         if os.path.exists(TESSERACT_CMD):
@@ -75,23 +87,32 @@ class PDFConverterApp(TkinterDnD.Tk):
         try:
             for i in range(total_pages):
                 page = doc.load_page(i)
-                # 渲染为高分辨率图片 (zoom=2 表示 2 倍分辨率，提升 OCR 准确率)
-                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+                # 渲染为高分辨率图片，超出上限则动态降采样以减少卡顿与内存占用
+                zoom = OCR_BASE_ZOOM
+                if OCR_MAX_PIXELS:
+                    rect = page.rect
+                    base_pixels = rect.width * rect.height
+                    if base_pixels > 0:
+                        target_zoom = (OCR_MAX_PIXELS / base_pixels) ** 0.5
+                        if zoom * zoom * base_pixels > OCR_MAX_PIXELS:
+                            zoom = min(zoom, target_zoom)
+                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
                 
                 # 将 fitz 的 pixmap 转换为 PIL Image
                 mode = "RGBA" if pix.alpha else "RGB"
                 img = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
                 if mode == "RGBA":
                     img = img.convert("RGB")
+                img = self._downscale_image_for_ocr(img)
 
                 # 调用 Tesseract 生成单页 PDF
                 pdf_bytes = pytesseract.image_to_pdf_or_hocr(img, extension='pdf', lang='chi_sim+eng')
                 
                 # 保存临时文件
-                tmp_name = f"~temp_ocr_page_{i}_{os.path.basename(input_path)}.pdf"
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
+                    tmp_name = tmp_file.name
+                    tmp_file.write(pdf_bytes)
                 temp_files.append(tmp_name)
-                with open(tmp_name, "wb") as f:
-                    f.write(pdf_bytes)
                 
                 merger.append(tmp_name)
 
@@ -343,7 +364,6 @@ class PDFConverterApp(TkinterDnD.Tk):
     def run_ocr_conversion(self):
         try:
             total_files = len(self.ocr_paths)
-            temp_files_to_clean = []
 
             for idx, path in enumerate(self.ocr_paths):
                 self.after(0, lambda: self.lbl_status_ocr.config(text=f"正在处理 ({idx+1}/{total_files}): {os.path.basename(path)}"))
@@ -352,6 +372,9 @@ class PDFConverterApp(TkinterDnD.Tk):
                 dir_path = os.path.dirname(path)
                 name, ext = os.path.splitext(os.path.basename(path))
                 output_path = os.path.join(dir_path, f"{name}_ocr.pdf")
+                if os.path.exists(output_path) and not self._confirm_overwrite(output_path):
+                    self.after(0, lambda: self.lbl_status_ocr.config(text=f"已跳过（已存在）: {os.path.basename(output_path)}"))
+                    continue
 
                 # 定义单文件进度回调
                 def on_page_progress(percent):
@@ -362,8 +385,6 @@ class PDFConverterApp(TkinterDnD.Tk):
 
                 # 调用核心转换
                 merger, temps = self.pdf_to_searchable_pdf(path, on_page_progress)
-                temp_files_to_clean.extend(temps)
-                
                 merger.write(output_path)
                 merger.close()
 
@@ -393,7 +414,14 @@ class PDFConverterApp(TkinterDnD.Tk):
     def start_img_thread(self):
         if not self.img_paths: return messagebox.showwarning("提示", "请添加图片")
         if self.del_orig_img.get() and not messagebox.askyesno("警告", "确认移入回收站？"): return
-        
+        if self.save_orig_img.get():
+            self.img_output_dir = os.path.dirname(self.img_paths[0])
+        else:
+            output_dir = filedialog.askdirectory(initialdir=os.path.dirname(self.img_paths[0]))
+            if not output_dir:
+                return
+            self.img_output_dir = output_dir
+
         self.btn_convert_img.config(state=tk.DISABLED)
         self.progress_var_img.set(0)
         threading.Thread(target=self.run_img_conversion, daemon=True).start()
@@ -403,8 +431,11 @@ class PDFConverterApp(TkinterDnD.Tk):
         try:
             fname = self.entry_name_img.get().strip() or "ocr_output"
             if not fname.lower().endswith(".pdf"): fname += ".pdf"
-            dir_path = os.path.dirname(self.img_paths[0])
-            save_path = os.path.join(dir_path, fname)
+            save_path = os.path.join(self.img_output_dir, fname)
+
+            if os.path.exists(save_path) and not self._confirm_overwrite(save_path):
+                self.update_img_status("已取消：输出文件已存在")
+                return
             
             total = len(self.img_paths)
             if self.use_ocr.get():
@@ -412,10 +443,14 @@ class PDFConverterApp(TkinterDnD.Tk):
                 temp_pdfs = []
                 for i, p in enumerate(self.img_paths):
                     self.update_img_status(f"OCR 识别中 {i+1}/{total}...")
-                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(p, extension='pdf', lang='chi_sim+eng')
-                    tmp = f"~temp_img_ocr_{i}.pdf"
+                    with Image.open(p) as img:
+                        img = img.convert("RGB") if img.mode != "RGB" else img.copy()
+                    img = self._downscale_image_for_ocr(img)
+                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(img, extension='pdf', lang='chi_sim+eng')
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
+                        tmp = tmp_file.name
+                        tmp_file.write(pdf_bytes)
                     temp_pdfs.append(tmp)
-                    with open(tmp, "wb") as f: f.write(pdf_bytes)
                     merger.append(tmp)
                     self.update_img_progress((i+1)/total*100)
                 merger.write(save_path)
@@ -459,14 +494,26 @@ class PDFConverterApp(TkinterDnD.Tk):
         if not self.doc_paths: return messagebox.showwarning("提示", "请先添加文件")
         if self.doc_ocr_enabled.get() and fitz is None:
             return messagebox.showerror("错误", "开启文档 OCR 需要安装 pymupdf")
+        if self._contains_ppt() and not self._ppt_supported():
+            return messagebox.showerror("错误", "检测到 PPT 文件，但当前环境不支持 PowerPoint 转换")
         if self.del_orig_doc.get() and not messagebox.askyesno("警告", "确认移入回收站？"): return
+
+        if self.save_orig_doc.get():
+            self.doc_output_dir = os.path.dirname(self.doc_paths[0])
+        else:
+            output_dir = filedialog.askdirectory(initialdir=os.path.dirname(self.doc_paths[0]))
+            if not output_dir:
+                return
+            self.doc_output_dir = output_dir
 
         self.btn_convert_doc.config(state=tk.DISABLED)
         self.progress_var_doc.set(0)
         threading.Thread(target=self.run_doc_process, daemon=True).start()
 
     def ppt_to_pdf(self, input_path, output_path):
-        powerpoint = comtypes.client.CreateObject("PowerPoint.Application")
+        if not self._ppt_supported():
+            raise RuntimeError("当前环境不支持 PPT 转换")
+        powerpoint = comtypes_client.CreateObject("PowerPoint.Application")
         powerpoint.Visible = 1
         deck = powerpoint.Presentations.Open(input_path, WithWindow=False)
         try:
@@ -476,18 +523,23 @@ class PDFConverterApp(TkinterDnD.Tk):
             powerpoint.Quit()
 
     def run_doc_process(self):
-        pythoncom.CoInitialize()
+        if self._ppt_supported():
+            pythoncom.CoInitialize()
         temp_files_to_delete = []
         try:
             mode = self.doc_mode.get()
             ocr_enabled = self.doc_ocr_enabled.get()
             total = len(self.doc_paths)
             
-            dir_path = os.path.dirname(self.doc_paths[0])
             user_fname = self.entry_name_doc.get().strip() or "merged_doc"
             if not user_fname.lower().endswith(".pdf"): user_fname += ".pdf"
             
-            merge_output_path = os.path.join(dir_path, user_fname)
+            merge_output_path = os.path.join(self.doc_output_dir, user_fname)
+
+            if mode == 'merge' and os.path.exists(merge_output_path):
+                if not self._confirm_overwrite(merge_output_path):
+                    self.update_doc_status("已取消：输出文件已存在")
+                    return
 
             merger = PdfMerger()
             
@@ -499,7 +551,7 @@ class PDFConverterApp(TkinterDnD.Tk):
                 
                 # 1. PPT -> PDF
                 if ext in ('.ppt', '.pptx'):
-                    temp_pdf_name = os.path.join(dir_path, f"~temp_{os.path.basename(path)}.pdf")
+                    temp_pdf_name = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf").name
                     temp_files_to_delete.append(temp_pdf_name)
                     self.ppt_to_pdf(path, temp_pdf_name)
                     current_pdf_path = temp_pdf_name
@@ -512,7 +564,7 @@ class PDFConverterApp(TkinterDnD.Tk):
                     temp_files_to_delete.extend(ocr_temps)
                     
                     # 保存这个临时的双层 PDF
-                    temp_ocr_pdf = os.path.join(dir_path, f"~temp_ocr_finished_{idx}.pdf")
+                    temp_ocr_pdf = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf").name
                     temp_files_to_delete.append(temp_ocr_pdf)
                     ocr_merger.write(temp_ocr_pdf)
                     ocr_merger.close()
@@ -523,13 +575,19 @@ class PDFConverterApp(TkinterDnD.Tk):
                 if mode == 'separate':
                     # 计算最终文件名
                     original_name = os.path.splitext(os.path.basename(path))[0]
-                    final_name = os.path.join(dir_path, original_name + ("_ocr.pdf" if ocr_enabled else ".pdf"))
+                    final_name = os.path.join(self.doc_output_dir, original_name + ("_ocr.pdf" if ocr_enabled else ".pdf"))
                     
                     # 复制 current_pdf_path 到 final_name
                     # 简单点：读取写入
-                    with open(current_pdf_path, 'rb') as fr:
-                        with open(final_name, 'wb') as fw:
-                            fw.write(fr.read())
+                    if os.path.abspath(current_pdf_path) == os.path.abspath(final_name):
+                        self.update_doc_status("跳过复制：目标路径与源文件相同")
+                    else:
+                        if os.path.exists(final_name) and not self._confirm_overwrite(final_name):
+                            self.update_doc_status(f"已跳过（已存在）: {os.path.basename(final_name)}")
+                            continue
+                        with open(current_pdf_path, 'rb') as fr:
+                            with open(final_name, 'wb') as fw:
+                                fw.write(fr.read())
                 else:
                     merger.append(current_pdf_path)
 
@@ -560,8 +618,37 @@ class PDFConverterApp(TkinterDnD.Tk):
                     except: pass
             try: merger.close()
             except: pass
-            pythoncom.CoUninitialize()
+            if self._ppt_supported():
+                pythoncom.CoUninitialize()
             self.after(0, lambda: self.btn_convert_doc.config(state=tk.NORMAL))
+
+    def _downscale_image_for_ocr(self, img):
+        if not OCR_MAX_PIXELS:
+            return img
+        pixels = img.width * img.height
+        if pixels <= OCR_MAX_PIXELS:
+            return img
+        scale = (OCR_MAX_PIXELS / pixels) ** 0.5
+        new_size = (max(1, int(img.width * scale)), max(1, int(img.height * scale)))
+        return img.resize(new_size, Image.Resampling.LANCZOS)
+
+    def _confirm_overwrite(self, path):
+        result = {"value": False}
+        event = threading.Event()
+
+        def _ask():
+            result["value"] = messagebox.askyesno("文件已存在", f"文件已存在，是否覆盖？\n{path}")
+            event.set()
+
+        self.after(0, _ask)
+        event.wait()
+        return result["value"]
+
+    def _ppt_supported(self):
+        return comtypes_client is not None and pythoncom is not None
+
+    def _contains_ppt(self):
+        return any(os.path.splitext(p)[1].lower() in ('.ppt', '.pptx') for p in self.doc_paths)
 
     # ================= UI 辅助函数 (简化) =================
     def update_img_status(self, t): self.after(0, lambda: self.lbl_status_img.config(text=t))
