@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101819">
+  <title>OCR 文档处理台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/vendor/gsap.min.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">OCR</div>
+          <div>
+            <p class="brand-kicker">DOCUMENT STUDIO</p>
+            <h1>文档处理台</h1>
+          </div>
+        </div>
+
+        <p class="nav-label">处理工具</p>
+        <nav class="tabs" aria-label="功能导航">
+          <button class="tab is-active" data-tab="pdf-upload" type="button">
+            <span class="tab-index">01</span>
+            <span class="tab-copy"><strong>网页 PDF</strong><small>上传并添加文字层</small></span>
+          </button>
+          <button class="tab" data-tab="local-batch" type="button">
+            <span class="tab-index">02</span>
+            <span class="tab-copy"><strong>本地批量</strong><small>处理 input 目录</small></span>
+          </button>
+          <button class="tab" data-tab="image-ocr" type="button">
+            <span class="tab-index">03</span>
+            <span class="tab-copy"><strong>图片识字</strong><small>提取中英文文字</small></span>
+          </button>
+          <button class="tab" data-tab="image-pdf" type="button">
+            <span class="tab-index">04</span>
+            <span class="tab-copy"><strong>图片转 PDF</strong><small>合成可搜索文档</small></span>
+          </button>
+          <button class="tab" data-tab="merge-docs" type="button">
+            <span class="tab-index">05</span>
+            <span class="tab-copy"><strong>文档合并</strong><small>整合 PDF 与 PPT</small></span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="service-card">
+        <div class="service-head">
+          <span class="pulse" aria-hidden="true"></span>
+          <strong>本地服务在线</strong>
+        </div>
+        <p>运行于 Docker 容器，input 与 output 目录已映射到本机。</p>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">OCR DOCUMENT WORKSPACE</p>
+          <h2 id="view-title">网页 PDF 改造</h2>
+          <p class="topbar-copy">为扫描件补充可搜索文字层，整理分散的文档素材。</p>
+        </div>
+        <div class="status-pill" id="global-status" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-label">准备就绪</span>
+        </div>
+      </header>
+
+      <section class="panel is-active" id="pdf-upload">
+        <div class="section-head">
+          <div>
+            <p class="section-label">UPLOAD OCR</p>
+            <h3>网页上传处理</h3>
+            <p>适合日常课件和小批量 PDF，处理完成后可直接下载。</p>
+          </div>
+        </div>
+        <form id="pdf-form" class="tool-grid">
+          <label class="drop-zone">
+            <input type="file" name="files" accept="application/pdf" multiple required>
+            <span class="drop-format">PDF</span>
+            <strong class="drop-zone-title" data-default="拖拽或选择 PDF">拖拽或选择 PDF</strong>
+            <span class="drop-zone-meta" data-default="支持批量上传，单次建议控制在 500MB 内">支持批量上传，单次建议控制在 500MB 内</span>
+            <span class="drop-action">浏览本机文件</span>
+          </label>
+          <div class="controls">
+            <div class="control-intro">
+              <p class="section-label">SETTINGS</p>
+              <h4>处理参数</h4>
+            </div>
+            <label>压缩优化
+              <select name="optimize" data-help-target="pdf-optimize-help">
+                <option value="1">等级 1</option>
+                <option value="2">等级 2</option>
+                <option value="3">等级 3</option>
+              </select>
+            </label>
+            <p class="field-help" id="pdf-optimize-help"></p>
+            <label>文字层处理
+              <select name="text_mode" data-help-target="pdf-text-help">
+                <option value="skip">跳过已有文字层</option>
+                <option value="redo">覆盖已有文字层</option>
+                <option value="force">强制重做 OCR</option>
+              </select>
+            </label>
+            <p class="field-help" id="pdf-text-help"></p>
+            <button class="primary" type="submit">开始改造 PDF</button>
+          </div>
+        </form>
+        <div class="result-area" id="pdf-results" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" id="local-batch">
+        <div class="section-head">
+          <div>
+            <p class="section-label">LOCAL QUEUE</p>
+            <h3>本地目录批量处理</h3>
+            <p>将大文件放入本机 input 文件夹，处理结果会写入 output。</p>
+          </div>
+          <button class="ghost" id="scan-local" type="button">重新扫描</button>
+        </div>
+        <div class="stats" id="local-stats"></div>
+        <div class="controls inline">
+          <label>压缩优化
+            <select id="local-optimize" data-help-target="local-optimize-help">
+              <option value="1">等级 1</option>
+              <option value="2">等级 2</option>
+              <option value="3">等级 3</option>
+            </select>
+          </label>
+          <label>文字层处理
+            <select id="local-text-mode" data-help-target="local-text-help">
+              <option value="skip">跳过已有文字层</option>
+              <option value="redo">覆盖已有文字层</option>
+              <option value="force">强制重做 OCR</option>
+            </select>
+          </label>
+          <label class="checkline">
+            <input id="local-skip-existing" type="checkbox" checked>
+            跳过已有输出
+          </label>
+          <button class="primary" id="process-local" type="button">开始批量处理</button>
+        </div>
+        <div class="help-grid">
+          <p class="field-help" id="local-optimize-help"></p>
+          <p class="field-help" id="local-text-help"></p>
+        </div>
+        <div class="file-list" id="local-files" aria-live="polite"></div>
+        <div class="result-area" id="local-results" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" id="image-ocr">
+        <div class="section-head">
+          <div>
+            <p class="section-label">IMAGE OCR</p>
+            <h3>图片文字提取</h3>
+            <p>上传截图、照片或扫描图，提取其中的中英文文本。</p>
+          </div>
+        </div>
+        <form id="image-ocr-form" class="tool-grid">
+          <label class="drop-zone">
+            <input type="file" name="files" accept="image/*" multiple required>
+            <span class="drop-format">IMG</span>
+            <strong class="drop-zone-title" data-default="选择待识别图片">选择待识别图片</strong>
+            <span class="drop-zone-meta" data-default="支持 PNG、JPG、JPEG 与 WEBP">支持 PNG、JPG、JPEG 与 WEBP</span>
+            <span class="drop-action">浏览本机文件</span>
+          </label>
+          <div class="controls compact">
+            <div class="control-intro">
+              <p class="section-label">EXTRACT</p>
+              <h4>输出文字内容</h4>
+              <p>识别完成后，每张图片会保留预览图和可复制文本。</p>
+            </div>
+            <button class="primary" type="submit">开始识别图片</button>
+          </div>
+        </form>
+        <div class="result-area image-results" id="image-ocr-results" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" id="image-pdf">
+        <div class="section-head">
+          <div>
+            <p class="section-label">IMAGE TO PDF</p>
+            <h3>图片合成 PDF</h3>
+            <p>按选择顺序合并多张图片，可选 OCR 生成可搜索文本。</p>
+          </div>
+        </div>
+        <form id="image-pdf-form" class="tool-grid">
+          <label class="drop-zone">
+            <input type="file" name="files" accept="image/*" multiple required>
+            <span class="drop-format">IMG</span>
+            <strong class="drop-zone-title" data-default="选择待合成图片">选择待合成图片</strong>
+            <span class="drop-zone-meta" data-default="图片会按照选择顺序合并">图片会按照选择顺序合并</span>
+            <span class="drop-action">浏览本机文件</span>
+          </label>
+          <div class="controls">
+            <div class="control-intro">
+              <p class="section-label">EXPORT</p>
+              <h4>输出设置</h4>
+            </div>
+            <label>输出文件名
+              <input type="text" name="output_name" value="images_merged.pdf">
+            </label>
+            <label class="checkline">
+              <input type="checkbox" name="use_ocr" value="true">
+              开启 OCR
+            </label>
+            <div class="helper-card">开启后会先合成 PDF，再使用 OCR 引擎添加可搜索文字层。</div>
+            <label>OCR 压缩优化
+              <select name="optimize" data-help-target="image-pdf-optimize-help">
+                <option value="1">等级 1</option>
+                <option value="2">等级 2</option>
+                <option value="3">等级 3</option>
+              </select>
+            </label>
+            <p class="field-help" id="image-pdf-optimize-help"></p>
+            <button class="primary" type="submit">生成 PDF</button>
+          </div>
+        </form>
+        <div class="result-area" id="image-pdf-results" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" id="merge-docs">
+        <div class="section-head">
+          <div>
+            <p class="section-label">DOCUMENT MERGE</p>
+            <h3>文档合并</h3>
+            <p>合并 PDF；Docker 与 Linux 环境中会跳过 PPT 文件。</p>
+          </div>
+        </div>
+        <form id="merge-form" class="tool-grid">
+          <label class="drop-zone">
+            <input type="file" name="files" accept=".pdf,.ppt,.pptx" multiple required>
+            <span class="drop-format">DOC</span>
+            <strong class="drop-zone-title" data-default="选择 PDF 或 PPT">选择 PDF 或 PPT</strong>
+            <span class="drop-zone-meta" data-default="Docker 环境建议优先上传 PDF">Docker 环境建议优先上传 PDF</span>
+            <span class="drop-action">浏览本机文件</span>
+          </label>
+          <div class="controls compact">
+            <div class="control-intro">
+              <p class="section-label">MERGE</p>
+              <h4>合并设置</h4>
+            </div>
+            <label>输出文件名
+              <input type="text" name="output_name" value="merged_document.pdf">
+            </label>
+            <label class="checkline">
+              <input type="checkbox" name="use_ocr" value="true">
+              合并后进行 OCR
+            </label>
+            <button class="primary" type="submit">开始合并文档</button>
+          </div>
+        </form>
+        <div class="result-area" id="merge-results" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
