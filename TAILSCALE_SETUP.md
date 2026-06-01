@@ -1,6 +1,6 @@
-# Tailscale 远程访问说明
+# LocalOCR Studio：Tailscale 远程访问说明
 
-这个方案可以让 OCR 服务继续跑在本地电脑上，但你在外面也能访问，不需要租云服务器。
+这个方案可以让 LocalOCR Studio 继续跑在本地电脑上，但你在外面也能访问，不需要租云服务器。
 
 ## 1. 安装 Tailscale
 

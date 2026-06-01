@@ -1,12 +1,12 @@
 @echo off
 setlocal
 
-title PDF OCR Launcher
+title LocalOCR Studio Launcher
 color 0A
 
-set "APP_NAME=PDF OCR Tool"
-set "IMAGE_NAME=my_pdf_tool"
-set "CONTAINER_NAME=pdf_worker"
+set "APP_NAME=LocalOCR Studio"
+set "IMAGE_NAME=localocr-studio"
+set "CONTAINER_NAME=localocr-studio"
 set "HOST_PORT=8502"
 set "CONTAINER_PORT=8501"
 set "APP_URL=http://localhost:%HOST_PORT%"

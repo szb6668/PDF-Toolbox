@@ -1,84 +1,143 @@
-# PDF OCR Tool
+# LocalOCR Studio
 
-一个面向中文和英文文档的本地 OCR 工作台。项目基于 Flask、OCRmyPDF 和 Tesseract，默认通过 Docker 运行，适合在自己的电脑上处理扫描件、课件和图片，不需要把文件上传到第三方服务。
+<p align="center">
+  <strong>A low-cost, local-first OCR workspace for searchable PDFs and everyday document processing.</strong>
+</p>
 
-## 功能
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-- 为 PDF 批量添加可搜索的中英文文字层
-- 处理网页上传的 PDF，也支持 `input/` 目录中的大文件批量队列
-- 从 PNG、JPG、JPEG 和 WEBP 图片中提取文字
-- 将多张图片合并为 PDF，可选 OCR
-- 合并多个 PDF
-- 在 Windows 本地环境中尝试将 PPT/PPTX 转换为 PDF 后合并
-- 通过 Tailscale 从自己的其他设备远程访问本机服务
+<p align="center">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-0d806b">
+  <img alt="Docker" src="https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white">
+  <img alt="OCR languages" src="https://img.shields.io/badge/OCR-中文%20%2B%20English-0d806b">
+  <img alt="Local first" src="https://img.shields.io/badge/privacy-local--first-162123">
+</p>
 
-## 快速开始
+LocalOCR Studio turns a personal computer into a private document OCR workstation. It adds searchable text layers to scanned PDFs, extracts text from images, converts images into PDFs, and merges documents through a clean browser interface.
 
-### Windows 一键启动
+The default Docker image includes OCRmyPDF, Tesseract, Simplified Chinese (`chi_sim`) and English (`eng`). No cloud server, paid API, or third-party document upload is required.
 
-1. 安装并启动 [Docker Desktop](https://www.docker.com/products/docker-desktop/)。
-2. 双击运行 `run_ocr.bat`。
-3. 浏览器会自动打开 [http://localhost:8502](http://localhost:8502)。
+## Why LocalOCR Studio?
 
-启动脚本会自动创建 `input/` 和 `output/` 目录、构建镜像并启动容器。之后可以把较大的 PDF 放入 `input/`，在网页的“本地批量”页面中处理，结果会保存到 `output/`。
+| Benefit | What it means |
+| --- | --- |
+| Low-cost local deployment | Run on an existing Windows PC with Docker Desktop. No rented server or subscription is required. |
+| Private by default | Documents are processed on your own machine instead of being uploaded to a third-party OCR service. |
+| Practical OCR modes | Skip existing text layers, redo OCR, or force OCR for difficult scanned documents. |
+| Chinese + English recognition | The bundled Tesseract language packs support Simplified Chinese, English, and mixed-language documents. |
+| Large-file workflow | Put large PDFs into `input/`, process them from the browser, and collect results from `output/`. |
 
-### Docker 命令启动
+## Features
+
+- Add searchable OCR text layers to one or more PDFs
+- Process browser uploads or a local batch queue
+- Extract text from PNG, JPG, JPEG, and WEBP images
+- Combine images into a PDF, with optional OCR
+- Merge multiple PDFs into one document
+- Attempt PPT/PPTX conversion through PowerPoint COM when running locally on Windows
+- Access the local service from your own devices through Tailscale
+
+## Quick Start
+
+### Windows: One Click
+
+1. Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+2. Double-click `run_ocr.bat`.
+3. Open [http://localhost:8502](http://localhost:8502).
+
+The launcher builds the image, creates `input/` and `output/`, starts the container, and opens the browser.
+
+### Docker Compose
 
 ```bash
-docker build -t pdf-ocr-tool .
+docker compose up --build -d
+```
+
+Then open [http://localhost:8502](http://localhost:8502).
+
+### Docker Run
+
+```bash
+docker build -t localocr-studio .
 docker run --rm -p 8502:8501 \
   -v "$(pwd)/input:/app/input" \
   -v "$(pwd)/output:/app/output" \
-  pdf-ocr-tool
+  localocr-studio
 ```
 
-打开 [http://localhost:8502](http://localhost:8502) 即可使用。
+## OCR Modes
 
-## OCR 模式
-
-| 模式 | 适用场景 |
+| Mode | Best for |
 | --- | --- |
-| 跳过已有文字层 | 推荐默认使用。保留已有文字，只处理扫描页。 |
-| 覆盖已有文字层 | 原文字层错乱或搜索结果不准确时使用。 |
-| 强制重做 OCR | 将所有页面重新识别，耗时更长。 |
+| Skip existing text | Recommended default. Keeps existing text layers and OCRs scanned pages. |
+| Redo OCR | Replaces inaccurate or broken text layers. |
+| Force OCR | Rasterizes and recognizes every page. Slower, but useful for difficult files. |
 
-压缩优化等级越高，生成文件通常越小，但处理时间也会增加。日常使用建议从等级 `1` 开始。
+Compression levels trade processing time for file size. Start with level `1` for everyday use.
 
-## 远程访问
+## Recognition Scope
 
-项目可以配合 Tailscale 使用，让服务继续运行在自己的电脑上，同时从同一 tailnet 中的笔记本、手机或平板访问。详细步骤见 [TAILSCALE_SETUP.md](TAILSCALE_SETUP.md)。
+The bundled image recognizes:
 
-## 项目结构
+- Simplified Chinese: `chi_sim`
+- English: `eng`
+- Mixed Chinese and English documents: `chi_sim+eng`
+
+Recognition quality depends on scan resolution, contrast, page rotation, font style, and source image quality. LocalOCR Studio uses OCRmyPDF and Tesseract rather than a hosted AI API, keeping deployment inexpensive and documents local.
+
+## Large PDFs
+
+For large files, avoid browser uploads:
+
+1. Put PDFs into `input/`.
+2. Open the **Local Batch** tab.
+3. Start processing.
+4. Collect searchable PDFs from `output/`.
+
+Both folders are mounted into the container and ignored by Git.
+
+## Remote Access
+
+LocalOCR Studio can remain on your home or office computer while your other devices access it through the same Tailscale network. See [TAILSCALE_SETUP.md](TAILSCALE_SETUP.md).
+
+## Project Layout
 
 ```text
 .
-├── web_app.py                       # Flask 后端与 API
-├── templates/index.html             # Web 页面
-├── static/                          # 样式、交互脚本与本地 GSAP 依赖
-├── Dockerfile                       # OCR 运行环境
-├── requirements.txt                 # Web 版本 Python 依赖
-├── run_ocr.bat                      # Windows 一键启动脚本
-├── TAILSCALE_SETUP.md               # 远程访问说明
-├── app.py                           # 早期 Streamlit 版本，保留作参考
-├── images_and_docs_to_pdf.py        # 早期 Windows 桌面版，保留兼容
-└── requirements.desktop-legacy.txt  # 早期桌面版依赖
+├── web_app.py                       # Flask backend and API
+├── templates/index.html             # Browser UI
+├── static/                          # Styles, interactions, vendored GSAP
+├── Dockerfile                       # OCR runtime image
+├── docker-compose.yml               # Low-cost local deployment
+├── requirements.txt                 # Web app Python dependencies
+├── run_ocr.bat                      # Windows one-click launcher
+├── TAILSCALE_SETUP.md               # Private remote access guide
+├── app.py                           # Earlier Streamlit version, kept for reference
+├── images_and_docs_to_pdf.py        # Earlier Windows desktop version
+└── requirements.desktop-legacy.txt  # Legacy desktop dependencies
 ```
 
-## 技术栈
+## Tech Stack
 
-- Flask + Gunicorn
+- Flask and Gunicorn
 - OCRmyPDF
-- Tesseract OCR，包含 `chi_sim` 与 `eng` 语言包
-- Pillow、pytesseract、PyPDF2
+- Tesseract OCR
+- Pillow, pytesseract, and PyPDF2
 - Docker
 
-## 早期桌面版
+## Legacy Desktop Version
 
-仓库保留了发布前已有的 `images_and_docs_to_pdf.py` 桌面脚本。需要在 Windows 本机运行该版本时，请安装 `requirements.desktop-legacy.txt` 中的依赖，并准备 Tesseract OCR 与 Microsoft PowerPoint。
+The earlier `images_and_docs_to_pdf.py` desktop utility remains available for compatibility. Install `requirements.desktop-legacy.txt`, Tesseract OCR, and Microsoft PowerPoint before using it on Windows.
 
-## 注意事项
+## Limitations
 
-- OCR 默认使用简体中文和英文语言包：`chi_sim+eng`。
-- 单次网页上传限制为 `500 MB`。
-- Docker 容器运行在 Linux 环境中，无法调用 Windows PowerPoint COM，因此容器内会跳过 PPT/PPTX。PDF 合并不受影响。
-- 输入文件、输出文件、缓存目录和虚拟环境已加入 `.gitignore`，不会提交到 Git 仓库。
+- Browser uploads are limited to `500 MB` per request.
+- The Docker container runs on Linux and cannot call Windows PowerPoint COM. PDF merging works normally; PPT/PPTX files are skipped in the container.
+- This project currently bundles Simplified Chinese and English. Add more Tesseract language packs in the Docker image if needed.
+
+## License
+
+[MIT](LICENSE)
