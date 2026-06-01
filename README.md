@@ -52,14 +52,16 @@ docker run --rm -p 8502:8501 \
 
 ```text
 .
-├── web_app.py             # Flask 后端与 API
-├── templates/index.html   # Web 页面
-├── static/                # 样式、交互脚本与本地 GSAP 依赖
-├── Dockerfile             # OCR 运行环境
-├── requirements.txt       # Python 依赖
-├── run_ocr.bat            # Windows 一键启动脚本
-├── TAILSCALE_SETUP.md     # 远程访问说明
-└── app.py                 # 早期 Streamlit 版本，保留作参考
+├── web_app.py                       # Flask 后端与 API
+├── templates/index.html             # Web 页面
+├── static/                          # 样式、交互脚本与本地 GSAP 依赖
+├── Dockerfile                       # OCR 运行环境
+├── requirements.txt                 # Web 版本 Python 依赖
+├── run_ocr.bat                      # Windows 一键启动脚本
+├── TAILSCALE_SETUP.md               # 远程访问说明
+├── app.py                           # 早期 Streamlit 版本，保留作参考
+├── images_and_docs_to_pdf.py        # 早期 Windows 桌面版，保留兼容
+└── requirements.desktop-legacy.txt  # 早期桌面版依赖
 ```
 
 ## 技术栈
@@ -70,10 +72,13 @@ docker run --rm -p 8502:8501 \
 - Pillow、pytesseract、PyPDF2
 - Docker
 
+## 早期桌面版
+
+仓库保留了发布前已有的 `images_and_docs_to_pdf.py` 桌面脚本。需要在 Windows 本机运行该版本时，请安装 `requirements.desktop-legacy.txt` 中的依赖，并准备 Tesseract OCR 与 Microsoft PowerPoint。
+
 ## 注意事项
 
 - OCR 默认使用简体中文和英文语言包：`chi_sim+eng`。
 - 单次网页上传限制为 `500 MB`。
 - Docker 容器运行在 Linux 环境中，无法调用 Windows PowerPoint COM，因此容器内会跳过 PPT/PPTX。PDF 合并不受影响。
 - 输入文件、输出文件、缓存目录和虚拟环境已加入 `.gitignore`，不会提交到 Git 仓库。
-
