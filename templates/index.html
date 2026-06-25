@@ -3,90 +3,110 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101819">
+  <meta name="theme-color" content="#f5f5f7">
   <title>LocalOCR Studio | 本地 OCR 文档工作台</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script defer src="/static/vendor/gsap.min.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
-  <main class="app-shell">
-    <aside class="sidebar">
-      <div>
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">OCR</div>
+  <header class="global-nav">
+    <a class="brand" href="/" aria-label="LocalOCR Studio 首页">
+      <span class="brand-mark" aria-hidden="true">OCR</span>
+      <span>LocalOCR Studio</span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#tools">工具</a>
+      <a href="#local-batch">本地批量</a>
+      <a href="#results">结果</a>
+    </nav>
+    <div class="status-pill" id="global-status" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-label">正在检查服务</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">LOCAL-FIRST DOCUMENT OCR</p>
+        <h1>把扫描件，变成可搜索的文档。</h1>
+        <p class="hero-text">
+          在本机完成 PDF OCR、图片识别、图片转 PDF 和文档合并。数据不离开你的电脑，处理路径清晰可控。
+        </p>
+        <div class="hero-actions">
+          <a class="primary" href="#tools">开始处理</a>
+          <button class="ghost" id="scan-local-hero" type="button">扫描 input 文件夹</button>
+        </div>
+        <div class="hero-metrics" aria-label="能力概览">
           <div>
-            <p class="brand-kicker">LOCAL-FIRST DOCUMENT OCR</p>
-            <h1>LocalOCR Studio</h1>
+            <strong>5</strong>
+            <span>个常用流程</span>
+          </div>
+          <div>
+            <strong>本地</strong>
+            <span>Docker 服务</span>
+          </div>
+          <div>
+            <strong>中英</strong>
+            <span>OCR 识别</span>
           </div>
         </div>
+      </div>
+      <figure class="hero-visual">
+        <img src="/static/localocr-workspace.png" alt="LocalOCR Studio 文档处理工作台视觉图">
+      </figure>
+    </section>
 
-        <p class="nav-label">处理工具</p>
-        <nav class="tabs" aria-label="功能导航">
-          <button class="tab is-active" data-tab="pdf-upload" type="button">
-            <span class="tab-index">01</span>
-            <span class="tab-copy"><strong>网页 PDF</strong><small>上传并添加文字层</small></span>
-          </button>
-          <button class="tab" data-tab="local-batch" type="button">
-            <span class="tab-index">02</span>
-            <span class="tab-copy"><strong>本地批量</strong><small>处理 input 目录</small></span>
-          </button>
-          <button class="tab" data-tab="image-ocr" type="button">
-            <span class="tab-index">03</span>
-            <span class="tab-copy"><strong>图片识字</strong><small>提取中英文文字</small></span>
-          </button>
-          <button class="tab" data-tab="image-pdf" type="button">
-            <span class="tab-index">04</span>
-            <span class="tab-copy"><strong>图片转 PDF</strong><small>合成可搜索文档</small></span>
-          </button>
-          <button class="tab" data-tab="merge-docs" type="button">
-            <span class="tab-index">05</span>
-            <span class="tab-copy"><strong>文档合并</strong><small>整合 PDF 与 PPT</small></span>
-          </button>
-        </nav>
+    <section class="tools-band" id="tools">
+      <div class="section-title">
+        <p class="eyebrow">WORKSPACE</p>
+        <h2 id="view-title">网页 PDF OCR</h2>
+        <p>选择一个流程，上传文件或使用本地目录批处理。所有结果会在当前页面直接返回下载入口。</p>
       </div>
 
-      <div class="service-card">
-        <div class="service-head">
-          <span class="pulse" aria-hidden="true"></span>
-          <strong>本地服务在线</strong>
-        </div>
-        <p>运行于 Docker 容器，input 与 output 目录已映射到本机。</p>
-      </div>
-    </aside>
+      <nav class="tabs" role="tablist" aria-label="功能切换">
+        <button class="tab is-active" id="tab-pdf-upload" data-tab="pdf-upload" role="tab" aria-selected="true" aria-controls="pdf-upload" type="button">
+          <span class="tab-index">01</span>
+          <span><strong>网页 PDF</strong><small>上传并添加文字层</small></span>
+        </button>
+        <button class="tab" id="tab-local-batch" data-tab="local-batch" role="tab" aria-selected="false" aria-controls="local-batch" type="button">
+          <span class="tab-index">02</span>
+          <span><strong>本地批量</strong><small>处理 input 目录</small></span>
+        </button>
+        <button class="tab" id="tab-image-ocr" data-tab="image-ocr" role="tab" aria-selected="false" aria-controls="image-ocr" type="button">
+          <span class="tab-index">03</span>
+          <span><strong>图片识字</strong><small>提取中英文文本</small></span>
+        </button>
+        <button class="tab" id="tab-image-pdf" data-tab="image-pdf" role="tab" aria-selected="false" aria-controls="image-pdf" type="button">
+          <span class="tab-index">04</span>
+          <span><strong>图片转 PDF</strong><small>合成可搜索文档</small></span>
+        </button>
+        <button class="tab" id="tab-merge-docs" data-tab="merge-docs" role="tab" aria-selected="false" aria-controls="merge-docs" type="button">
+          <span class="tab-index">05</span>
+          <span><strong>文档合并</strong><small>整合 PDF 与 PPT</small></span>
+        </button>
+      </nav>
 
-    <section class="workspace">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">OCR DOCUMENT WORKSPACE</p>
-          <h2 id="view-title">网页 PDF 改造</h2>
-          <p class="topbar-copy">为扫描件补充可搜索文字层，整理分散的文档素材。</p>
-        </div>
-        <div class="status-pill" id="global-status" role="status" aria-live="polite">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="status-label">准备就绪</span>
-        </div>
-      </header>
-
-      <section class="panel is-active" id="pdf-upload">
-        <div class="section-head">
+      <section class="panel is-active" id="pdf-upload" role="tabpanel" aria-labelledby="tab-pdf-upload">
+        <div class="panel-head">
           <div>
-            <p class="section-label">UPLOAD OCR</p>
+            <p class="eyebrow">UPLOAD OCR</p>
             <h3>网页上传处理</h3>
-            <p>适合日常课件和小批量 PDF，处理完成后可直接下载。</p>
+            <p>适合日常课件和小批量 PDF，完成后可直接下载单个文件或打包结果。</p>
           </div>
         </div>
         <form id="pdf-form" class="tool-grid">
           <label class="drop-zone">
             <input type="file" name="files" accept="application/pdf" multiple required>
             <span class="drop-format">PDF</span>
-            <strong class="drop-zone-title" data-default="拖拽或选择 PDF">拖拽或选择 PDF</strong>
-            <span class="drop-zone-meta" data-default="支持批量上传，单次建议控制在 500MB 内">支持批量上传，单次建议控制在 500MB 内</span>
+            <strong class="drop-zone-title" data-default="拖放或选择 PDF">拖放或选择 PDF</strong>
+            <span class="drop-zone-meta" data-default="支持批量上传，建议单次控制在 500MB 内">支持批量上传，建议单次控制在 500MB 内</span>
             <span class="drop-action">浏览本机文件</span>
           </label>
           <div class="controls">
             <div class="control-intro">
-              <p class="section-label">SETTINGS</p>
+              <p class="eyebrow">SETTINGS</p>
               <h4>处理参数</h4>
             </div>
             <label>压缩优化
@@ -105,18 +125,31 @@
               </select>
             </label>
             <p class="field-help" id="pdf-text-help"></p>
+            <label>OCR Engine
+              <select name="engine">
+                <option value="tesseract">Tesseract / OCRmyPDF</option>
+                <option value="paddle">PaddleOCR High Accuracy</option>
+                <option value="paddle_vl">PaddleOCR-VL 1.6 Hybrid</option>
+              </select>
+            </label>
+            <label>PaddleOCR Language
+              <select name="paddle_lang">
+                <option value="ch">Chinese Mixed</option>
+                <option value="en">English</option>
+              </select>
+            </label>
             <button class="primary" type="submit">开始改造 PDF</button>
           </div>
         </form>
         <div class="result-area" id="pdf-results" aria-live="polite"></div>
       </section>
 
-      <section class="panel" id="local-batch">
-        <div class="section-head">
+      <section class="panel" id="local-batch" role="tabpanel" aria-labelledby="tab-local-batch">
+        <div class="panel-head">
           <div>
-            <p class="section-label">LOCAL QUEUE</p>
+            <p class="eyebrow">LOCAL QUEUE</p>
             <h3>本地目录批量处理</h3>
-            <p>将大文件放入本机 input 文件夹，处理结果会写入 output。</p>
+            <p>把大文件放入本机 input 文件夹，处理后的 PDF 会写入 output。</p>
           </div>
           <button class="ghost" id="scan-local" type="button">重新扫描</button>
         </div>
@@ -140,6 +173,19 @@
             <input id="local-skip-existing" type="checkbox" checked>
             跳过已有输出
           </label>
+          <label>OCR Engine
+            <select id="local-engine">
+              <option value="tesseract">Tesseract / OCRmyPDF</option>
+              <option value="paddle">PaddleOCR High Accuracy</option>
+              <option value="paddle_vl">PaddleOCR-VL 1.6 Hybrid</option>
+            </select>
+          </label>
+          <label>PaddleOCR Language
+            <select id="local-paddle-lang">
+              <option value="ch">Chinese Mixed</option>
+              <option value="en">English</option>
+            </select>
+          </label>
           <button class="primary" id="process-local" type="button">开始批量处理</button>
         </div>
         <div class="help-grid">
@@ -150,12 +196,12 @@
         <div class="result-area" id="local-results" aria-live="polite"></div>
       </section>
 
-      <section class="panel" id="image-ocr">
-        <div class="section-head">
+      <section class="panel" id="image-ocr" role="tabpanel" aria-labelledby="tab-image-ocr">
+        <div class="panel-head">
           <div>
-            <p class="section-label">IMAGE OCR</p>
+            <p class="eyebrow">IMAGE OCR</p>
             <h3>图片文字提取</h3>
-            <p>上传截图、照片或扫描图，提取其中的中英文文本。</p>
+            <p>上传截图、照片或扫描图，提取其中的中文与英文文本。</p>
           </div>
         </div>
         <form id="image-ocr-form" class="tool-grid">
@@ -168,7 +214,20 @@
           </label>
           <div class="controls compact">
             <div class="control-intro">
-              <p class="section-label">EXTRACT</p>
+              <p class="eyebrow">EXTRACT</p>
+              <label>OCR Engine
+                <select name="engine">
+                  <option value="tesseract">Tesseract</option>
+                  <option value="paddle">PaddleOCR High Accuracy</option>
+                  <option value="paddle_vl">PaddleOCR-VL 1.6 Document Parsing</option>
+                </select>
+              </label>
+              <label>PaddleOCR Language
+                <select name="paddle_lang">
+                  <option value="ch">Chinese Mixed</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
               <h4>输出文字内容</h4>
               <p>识别完成后，每张图片会保留预览图和可复制文本。</p>
             </div>
@@ -178,12 +237,12 @@
         <div class="result-area image-results" id="image-ocr-results" aria-live="polite"></div>
       </section>
 
-      <section class="panel" id="image-pdf">
-        <div class="section-head">
+      <section class="panel" id="image-pdf" role="tabpanel" aria-labelledby="tab-image-pdf">
+        <div class="panel-head">
           <div>
-            <p class="section-label">IMAGE TO PDF</p>
+            <p class="eyebrow">IMAGE TO PDF</p>
             <h3>图片合成 PDF</h3>
-            <p>按选择顺序合并多张图片，可选 OCR 生成可搜索文本。</p>
+            <p>按选择顺序合并多张图片，可开启 OCR 生成可搜索文本。</p>
           </div>
         </div>
         <form id="image-pdf-form" class="tool-grid">
@@ -191,12 +250,12 @@
             <input type="file" name="files" accept="image/*" multiple required>
             <span class="drop-format">IMG</span>
             <strong class="drop-zone-title" data-default="选择待合成图片">选择待合成图片</strong>
-            <span class="drop-zone-meta" data-default="图片会按照选择顺序合并">图片会按照选择顺序合并</span>
+            <span class="drop-zone-meta" data-default="图片会按选择顺序合并">图片会按选择顺序合并</span>
             <span class="drop-action">浏览本机文件</span>
           </label>
           <div class="controls">
             <div class="control-intro">
-              <p class="section-label">EXPORT</p>
+              <p class="eyebrow">EXPORT</p>
               <h4>输出设置</h4>
             </div>
             <label>输出文件名
@@ -207,6 +266,19 @@
               开启 OCR
             </label>
             <div class="helper-card">开启后会先合成 PDF，再使用 OCR 引擎添加可搜索文字层。</div>
+            <label>OCR Engine
+              <select name="engine">
+                <option value="tesseract">Tesseract / OCRmyPDF</option>
+                <option value="paddle">PaddleOCR High Accuracy</option>
+                <option value="paddle_vl">PaddleOCR-VL 1.6 Hybrid</option>
+              </select>
+            </label>
+            <label>PaddleOCR Language
+              <select name="paddle_lang">
+                <option value="ch">Chinese Mixed</option>
+                <option value="en">English</option>
+              </select>
+            </label>
             <label>OCR 压缩优化
               <select name="optimize" data-help-target="image-pdf-optimize-help">
                 <option value="1">等级 1</option>
@@ -221,12 +293,12 @@
         <div class="result-area" id="image-pdf-results" aria-live="polite"></div>
       </section>
 
-      <section class="panel" id="merge-docs">
-        <div class="section-head">
+      <section class="panel" id="merge-docs" role="tabpanel" aria-labelledby="tab-merge-docs">
+        <div class="panel-head">
           <div>
-            <p class="section-label">DOCUMENT MERGE</p>
+            <p class="eyebrow">DOCUMENT MERGE</p>
             <h3>文档合并</h3>
-            <p>合并 PDF；Docker 与 Linux 环境中会跳过 PPT 文件。</p>
+            <p>合并 PDF；在 Docker 或 Linux 环境中会跳过 PPT 文件。</p>
           </div>
         </div>
         <form id="merge-form" class="tool-grid">
@@ -239,7 +311,7 @@
           </label>
           <div class="controls compact">
             <div class="control-intro">
-              <p class="section-label">MERGE</p>
+              <p class="eyebrow">MERGE</p>
               <h4>合并设置</h4>
             </div>
             <label>输出文件名
@@ -249,11 +321,30 @@
               <input type="checkbox" name="use_ocr" value="true">
               合并后进行 OCR
             </label>
+            <label>OCR Engine
+              <select name="engine">
+                <option value="tesseract">Tesseract / OCRmyPDF</option>
+                <option value="paddle">PaddleOCR High Accuracy</option>
+                <option value="paddle_vl">PaddleOCR-VL 1.6 Hybrid</option>
+              </select>
+            </label>
+            <label>PaddleOCR Language
+              <select name="paddle_lang">
+                <option value="ch">Chinese Mixed</option>
+                <option value="en">English</option>
+              </select>
+            </label>
             <button class="primary" type="submit">开始合并文档</button>
           </div>
         </form>
         <div class="result-area" id="merge-results" aria-live="polite"></div>
       </section>
+    </section>
+
+    <section class="results-band" id="results">
+      <p class="eyebrow">LOCAL SERVICE</p>
+      <h2>文件留在本地，结果按需下载。</h2>
+      <p>LocalOCR Studio 通过本机服务处理文件。上传队列、目录扫描与下载链接都只面向当前机器。</p>
     </section>
   </main>
 </body>
