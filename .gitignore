@@ -12,4 +12,5 @@ output/
 .vscode/
 .DS_Store
 Thumbs.db
-
+.codex-change-backups/
+chaoxing_pdf/学生学习页面_files/

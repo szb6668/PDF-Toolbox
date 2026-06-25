@@ -1,0 +1,33 @@
+name: localocr-studio-mac
+
+services:
+  localocr-studio:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: localocr-studio:mac
+    container_name: localocr-studio-mac
+    labels:
+      localocr.app: localocr-studio
+      localocr.platform: mac
+    environment:
+      PADDLEOCR_VL_DISABLED: "true"
+      PADDLEOCR_VL_URL: http://127.0.0.1:9
+      PADDLEOCR_VL_TIMEOUT: "1"
+    ports:
+      - "127.0.0.1:8502:8501"
+    volumes:
+      - ${HOME}/Documents/LocalOCRStudio/input:/app/input
+      - ${HOME}/Documents/LocalOCRStudio/output:/app/output
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8501/api/health", timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

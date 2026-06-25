@@ -2,25 +2,28 @@ const statusPill = document.querySelector("#global-status");
 const statusLabel = document.querySelector("#status-label");
 const viewTitle = document.querySelector("#view-title");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 const titles = {
-  "pdf-upload": "网页 PDF 改造",
+  "pdf-upload": "网页 PDF OCR",
   "local-batch": "本地目录批量处理",
   "image-ocr": "图片文字提取",
   "image-pdf": "图片合成 PDF",
   "merge-docs": "文档合并",
 };
+
 const optionHelp = {
   optimize: {
-    1: "推荐日常使用：速度快、压缩温和，适合大多数课件和扫描 PDF。",
+    1: "推荐日常使用：速度快、压缩温和，适合多数课件和扫描 PDF。",
     2: "压缩更明显：文件通常更小，但处理时间会增加。",
     3: "压缩最强：耗时最长，可能改变图片细节，适合归档场景。",
   },
   text: {
     skip: "最稳妥：已有文字层的页面会跳过，只处理扫描页。",
     redo: "重新生成文字层：适合原文字层错乱或搜索结果不准的 PDF。",
-    force: "彻底重做：将页面视作图片重新 OCR，最慢但更适合疑难文件。",
+    force: "彻底重做：将所有页面视作图片重新 OCR，最慢但适合疑难文件。",
   },
 };
+
 const selectOptionMeta = {
   optimize: {
     1: "快速处理，保留更多细节",
@@ -34,9 +37,11 @@ const selectOptionMeta = {
   },
 };
 
-function setStatus(text, busy = false) {
+function setStatus(text, state = "ready") {
+  if (!statusLabel || !statusPill) return;
   statusLabel.textContent = text;
-  statusPill.classList.toggle("is-busy", busy);
+  statusPill.classList.toggle("is-busy", state === "busy");
+  statusPill.classList.toggle("is-error", state === "error");
 }
 
 function escapeHtml(value) {
@@ -50,24 +55,24 @@ function escapeHtml(value) {
 }
 
 function statusBadge(status) {
-  const text = { ok: "成功", failed: "失败", skipped: "跳过" }[status] || status;
+  const text = { ok: "成功", failed: "失败", skipped: "跳过" }[status] || status || "完成";
   return `<span class="badge ${escapeHtml(status)}">${escapeHtml(text)}</span>`;
 }
 
 function animateItems(target, selector = ".result-card, .file-row, .stat, .empty, .loading-state") {
-  if (!window.gsap || reduceMotion) return;
+  if (!target || !window.gsap || reduceMotion) return;
   const items = target.querySelectorAll(selector);
   if (!items.length) return;
   window.gsap.fromTo(
     items,
     { autoAlpha: 0, y: 10 },
-    { autoAlpha: 1, y: 0, duration: 0.38, stagger: 0.055, ease: "power2.out", overwrite: "auto", clearProps: "opacity,visibility,transform" },
+    { autoAlpha: 1, y: 0, duration: 0.36, stagger: 0.045, ease: "power2.out", overwrite: "auto", clearProps: "opacity,visibility,transform" },
   );
 }
 
 function animatePanel(panel) {
-  if (!window.gsap || reduceMotion) return;
-  const items = panel.querySelectorAll(".section-head > *, .tool-grid > *, .stats > *, .controls.inline > *");
+  if (!panel || !window.gsap || reduceMotion) return;
+  const items = panel.querySelectorAll(".panel-head > *, .tool-grid > *, .stats > *, .controls.inline > *");
   window.gsap.fromTo(
     items,
     { autoAlpha: 0, y: 12 },
@@ -120,7 +125,10 @@ function renderResultList(target, data, title = "处理结果") {
         ${statusBadge(item.status)}
       </div>
       ${item.error ? `<p class="result-meta">${escapeHtml(item.error)}</p>` : ""}
+      ${item.engine ? `<p class="result-meta">Engine: ${escapeHtml(item.engine)}</p>` : ""}
       ${item.download ? `<a class="download" href="${escapeHtml(item.download)}">下载文件</a>` : ""}
+      ${(item.artifacts || []).map((artifact) => `<a class="download" href="${escapeHtml(artifact.download)}">下载 ${escapeHtml(artifact.name)}</a>`).join("")}
+      ${item.bundle ? `<a class="download" href="${escapeHtml(item.bundle)}">下载 PaddleOCR-VL 结果包</a>` : ""}
     </div>
   `).join("");
 
@@ -137,6 +145,8 @@ function renderResultList(target, data, title = "处理结果") {
       ${summary ? `<p class="result-meta">${escapeHtml(summary)}</p>` : ""}
       ${data.zip ? `<a class="download" href="${escapeHtml(data.zip)}">下载全部 ZIP</a>` : ""}
       ${data.download ? `<a class="download" href="${escapeHtml(data.download)}">下载 ${escapeHtml(data.name || "文件")}</a>` : ""}
+      ${(data.artifacts || []).map((artifact) => `<a class="download" href="${escapeHtml(artifact.download)}">下载 ${escapeHtml(artifact.name)}</a>`).join("")}
+      ${data.bundle ? `<a class="download" href="${escapeHtml(data.bundle)}">下载 PaddleOCR-VL 结果包</a>` : ""}
     </div>
     ${cards}
   `;
@@ -295,6 +305,55 @@ function updateDropZone(input) {
   }
 }
 
+function eventHasFiles(event) {
+  return Array.from(event.dataTransfer?.types || []).includes("Files");
+}
+
+function preventFileDropNavigation(event) {
+  if (!eventHasFiles(event)) return;
+  event.preventDefault();
+}
+
+function fileMatchesAccept(file, accept) {
+  if (!accept) return true;
+  const fileName = file.name.toLowerCase();
+  const fileType = (file.type || "").toLowerCase();
+  return accept.split(",").some((rawRule) => {
+    const rule = rawRule.trim().toLowerCase();
+    if (!rule) return false;
+    if (rule.startsWith(".")) return fileName.endsWith(rule);
+    if (rule.endsWith("/*")) return fileType.startsWith(rule.slice(0, -1));
+    if (rule === "application/pdf" && fileName.endsWith(".pdf")) return true;
+    return fileType === rule;
+  });
+}
+
+function assignDroppedFiles(input, files) {
+  const acceptedFiles = Array.from(files).filter((file) => fileMatchesAccept(file, input.accept));
+  if (!acceptedFiles.length) return false;
+
+  const transfer = new DataTransfer();
+  acceptedFiles.forEach((file) => transfer.items.add(file));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
+function activateTab(tabId) {
+  const nextPanel = document.querySelector(`#${tabId}`);
+  const nextButton = document.querySelector(`.tab[data-tab="${tabId}"]`);
+  if (!nextPanel || !nextButton || nextButton.classList.contains("is-active")) return;
+
+  document.querySelectorAll(".tab").forEach((item) => {
+    const isActive = item === nextButton;
+    item.classList.toggle("is-active", isActive);
+    item.setAttribute("aria-selected", String(isActive));
+  });
+  document.querySelectorAll(".panel").forEach((item) => item.classList.toggle("is-active", item === nextPanel));
+  viewTitle.textContent = titles[tabId] || "LocalOCR Studio";
+  animatePanel(nextPanel);
+}
+
 document.querySelectorAll("select[data-help-target]").forEach((select, index) => {
   updateSelectHelp(select);
   select.addEventListener("change", () => updateSelectHelp(select));
@@ -305,17 +364,11 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".custom-select")) closeOtherCustomSelects();
 });
 
+document.addEventListener("dragover", preventFileDropNavigation, true);
+document.addEventListener("drop", preventFileDropNavigation, true);
+
 document.querySelectorAll(".tab").forEach((button) => {
-  button.addEventListener("click", () => {
-    const nextPanel = document.querySelector(`#${button.dataset.tab}`);
-    if (button.classList.contains("is-active") || !nextPanel) return;
-    document.querySelectorAll(".tab").forEach((item) => item.classList.remove("is-active"));
-    document.querySelectorAll(".panel").forEach((item) => item.classList.remove("is-active"));
-    button.classList.add("is-active");
-    nextPanel.classList.add("is-active");
-    viewTitle.textContent = titles[button.dataset.tab];
-    animatePanel(nextPanel);
-  });
+  button.addEventListener("click", () => activateTab(button.dataset.tab));
 });
 
 document.querySelectorAll("input[type='file']").forEach((input) => {
@@ -323,11 +376,20 @@ document.querySelectorAll("input[type='file']").forEach((input) => {
   input.addEventListener("change", () => updateDropZone(input));
   if (!zone) return;
   ["dragenter", "dragover"].forEach((eventName) => {
-    zone.addEventListener(eventName, () => zone.classList.add("is-dragging"));
+    zone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      zone.classList.add("is-dragging");
+    });
   });
-  ["dragleave", "drop"].forEach((eventName) => {
-    zone.addEventListener(eventName, () => zone.classList.remove("is-dragging"));
+  zone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    zone.classList.remove("is-dragging");
+    if (event.dataTransfer?.files?.length) {
+      assignDroppedFiles(input, event.dataTransfer.files);
+    }
   });
+  zone.addEventListener("dragleave", () => zone.classList.remove("is-dragging"));
 });
 
 document.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {
@@ -336,7 +398,7 @@ document.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {
     window.gsap.fromTo(
       checkbox,
       { scale: 0.82 },
-      { scale: 1, duration: 0.32, ease: "back.out(2.4)", overwrite: "auto", clearProps: "transform" },
+      { scale: 1, duration: 0.3, ease: "back.out(2.4)", overwrite: "auto", clearProps: "transform" },
     );
   });
 });
@@ -344,22 +406,22 @@ document.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {
 document.querySelector("#pdf-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const target = document.querySelector("#pdf-results");
-  setStatus("PDF 处理中", true);
+  setStatus("PDF 处理中", "busy");
   renderLoading(target, "正在进行 OCR，请保持页面打开。");
   try {
     const data = await requestJson("/api/pdf/upload", { method: "POST", body: new FormData(event.currentTarget) });
-    renderResultList(target, data, "网页 PDF 改造完成");
+    renderResultList(target, data, "网页 PDF OCR 完成");
     setStatus("处理完成");
   } catch (error) {
     renderError(target, error.message);
-    setStatus("处理失败");
+    setStatus("处理失败", "error");
   }
 });
 
 async function scanLocalFiles() {
   const stats = document.querySelector("#local-stats");
   const list = document.querySelector("#local-files");
-  setStatus("扫描中", true);
+  setStatus("扫描中", "busy");
   try {
     const data = await requestJson("/api/local/files");
     stats.innerHTML = `
@@ -382,17 +444,23 @@ async function scanLocalFiles() {
       `).join("");
       animateItems(list);
     }
-    setStatus("准备就绪");
+    setStatus("服务在线");
   } catch (error) {
-    renderError(list, error.message);
-    setStatus("扫描失败");
+    if (list) renderError(list, error.message);
+    setStatus("服务不可用", "error");
   }
 }
 
 document.querySelector("#scan-local").addEventListener("click", scanLocalFiles);
+document.querySelector("#scan-local-hero").addEventListener("click", () => {
+  activateTab("local-batch");
+  document.querySelector("#tools")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  scanLocalFiles();
+});
+
 document.querySelector("#process-local").addEventListener("click", async () => {
   const target = document.querySelector("#local-results");
-  setStatus("批量处理中", true);
+  setStatus("批量处理中", "busy");
   renderLoading(target, "正在处理 input 文件夹中的 PDF。");
   try {
     const data = await requestJson("/api/local/process", {
@@ -401,6 +469,8 @@ document.querySelector("#process-local").addEventListener("click", async () => {
       body: JSON.stringify({
         optimize: document.querySelector("#local-optimize").value,
         textMode: document.querySelector("#local-text-mode").value,
+        engine: document.querySelector("#local-engine").value,
+        paddleLang: document.querySelector("#local-paddle-lang").value,
         skipExisting: document.querySelector("#local-skip-existing").checked,
       }),
     });
@@ -409,14 +479,14 @@ document.querySelector("#process-local").addEventListener("click", async () => {
     setStatus("处理完成");
   } catch (error) {
     renderError(target, error.message);
-    setStatus("处理失败");
+    setStatus("处理失败", "error");
   }
 });
 
 document.querySelector("#image-ocr-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const target = document.querySelector("#image-ocr-results");
-  setStatus("图片识别中", true);
+  setStatus("图片识别中", "busy");
   renderLoading(target, "正在提取图片中的文字。");
   try {
     const data = await requestJson("/api/image/ocr", { method: "POST", body: new FormData(event.currentTarget) });
@@ -428,6 +498,7 @@ document.querySelector("#image-ocr-form").addEventListener("submit", async (even
             <strong>${escapeHtml(item.name)}</strong>
             ${statusBadge(item.status)}
           </div>
+          ${item.engine ? `<p class="result-meta">Engine: ${escapeHtml(item.engine)}${item.paddle?.averageScore ? ` | Avg score: ${escapeHtml(item.paddle.averageScore.toFixed(3))}` : ""}</p>` : ""}
           ${item.text !== undefined ? `<textarea readonly>${escapeHtml(item.text)}</textarea>` : `<p class="result-meta">${escapeHtml(item.error)}</p>`}
         </div>
       </div>
@@ -436,7 +507,7 @@ document.querySelector("#image-ocr-form").addEventListener("submit", async (even
     setStatus("处理完成");
   } catch (error) {
     renderError(target, error.message);
-    setStatus("处理失败");
+    setStatus("处理失败", "error");
   }
 });
 
@@ -445,7 +516,7 @@ document.querySelector("#image-pdf-form").addEventListener("submit", async (even
   const target = document.querySelector("#image-pdf-results");
   const formData = new FormData(event.currentTarget);
   formData.set("use_ocr", event.currentTarget.querySelector("[name='use_ocr']").checked ? "true" : "false");
-  setStatus("PDF 生成中", true);
+  setStatus("PDF 生成中", "busy");
   renderLoading(target, "正在合成 PDF。");
   try {
     const data = await requestJson("/api/image/pdf", { method: "POST", body: formData });
@@ -453,7 +524,7 @@ document.querySelector("#image-pdf-form").addEventListener("submit", async (even
     setStatus("处理完成");
   } catch (error) {
     renderError(target, error.message);
-    setStatus("处理失败");
+    setStatus("处理失败", "error");
   }
 });
 
@@ -462,7 +533,7 @@ document.querySelector("#merge-form").addEventListener("submit", async (event) =
   const target = document.querySelector("#merge-results");
   const formData = new FormData(event.currentTarget);
   formData.set("use_ocr", event.currentTarget.querySelector("[name='use_ocr']").checked ? "true" : "false");
-  setStatus("文档合并中", true);
+  setStatus("文档合并中", "busy");
   renderLoading(target, "正在合并文档。");
   try {
     const data = await requestJson("/api/merge", { method: "POST", body: formData });
@@ -470,25 +541,33 @@ document.querySelector("#merge-form").addEventListener("submit", async (event) =
     setStatus("处理完成");
   } catch (error) {
     renderError(target, error.message);
-    setStatus("处理失败");
+    setStatus("处理失败", "error");
   }
 });
+
+async function checkService() {
+  try {
+    const health = await requestJson("/api/health");
+    setStatus(health.paddleocrVl?.available ? "服务在线 · VL 就绪" : "服务在线 · VL 未启动");
+  } catch {
+    setStatus("服务不可用", "error");
+  }
+}
 
 if (window.gsap) {
   document.documentElement.dataset.motion = "gsap";
   const mm = window.gsap.matchMedia();
   mm.add("(prefers-reduced-motion: no-preference)", () => {
-    window.gsap.from(".brand, .tab, .service-card", {
+    window.gsap.from(".global-nav", {
       autoAlpha: 0,
-      x: -12,
-      duration: 0.5,
-      stagger: 0.045,
+      y: -10,
+      duration: 0.42,
       ease: "power2.out",
     });
-    window.gsap.from(".topbar > *", {
+    window.gsap.from(".hero-copy > *, .hero-visual", {
       autoAlpha: 0,
-      y: 12,
-      duration: 0.48,
+      y: 18,
+      duration: 0.58,
       stagger: 0.08,
       ease: "power2.out",
     });
@@ -498,4 +577,4 @@ if (window.gsap) {
   document.documentElement.dataset.motion = "css";
 }
 
-scanLocalFiles();
+checkService().then(scanLocalFiles);

@@ -6,10 +6,15 @@ color 0A
 
 set "APP_NAME=LocalOCR Studio"
 set "IMAGE_NAME=localocr-studio"
+set "COMPOSE_IMAGE_NAME=localocr-studio-localocr-studio"
 set "CONTAINER_NAME=localocr-studio"
+set "VL_CONTAINER_NAME=paddleocr-vl"
+set "APP_LABEL=localocr.app=localocr-studio"
 set "HOST_PORT=8502"
+set "VL_HOST_PORT=8503"
 set "CONTAINER_PORT=8501"
-set "APP_URL=http://localhost:%HOST_PORT%"
+set "APP_URL=http://127.0.0.1:%HOST_PORT%"
+set "DATA_DIR=%USERPROFILE%\Documents\LocalOCRStudio"
 set "DOCKER_DESKTOP_EXE=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
 set "TAILSCALE_EXE="
 set "TAILSCALE_URL="
@@ -53,35 +58,72 @@ if errorlevel 1 (
 
 :docker_ready
 
-if not exist "%cd%\input" mkdir "%cd%\input"
-if not exist "%cd%\output" mkdir "%cd%\output"
+if not exist "%DATA_DIR%\input" mkdir "%DATA_DIR%\input"
+if not exist "%DATA_DIR%\output" mkdir "%DATA_DIR%\output"
 
-echo [1/4] Removing old container, if any...
+echo [1/6] Removing old LocalOCR containers, if any...
 docker rm -f "%CONTAINER_NAME%" >nul 2>nul
+docker rm -f "%VL_CONTAINER_NAME%" >nul 2>nul
+for /f "usebackq delims=" %%c in (`docker ps -aq --filter "label=%APP_LABEL%" 2^>nul`) do (
+    docker rm -f "%%c" >nul 2>nul
+)
+for /f "usebackq delims=" %%c in (`docker ps -aq --filter "label=com.docker.compose.project=localocr-studio" 2^>nul`) do (
+    docker rm -f "%%c" >nul 2>nul
+)
 
-echo [2/4] Building latest Docker image...
-docker build -t "%IMAGE_NAME%" .
+set "OLD_IMAGE_ID="
+for /f "usebackq delims=" %%i in (`docker image inspect "%IMAGE_NAME%" --format "{{.Id}}" 2^>nul`) do (
+    set "OLD_IMAGE_ID=%%i"
+)
+set "OLD_COMPOSE_IMAGE_ID="
+for /f "usebackq delims=" %%i in (`docker image inspect "%COMPOSE_IMAGE_NAME%" --format "{{.Id}}" 2^>nul`) do (
+    set "OLD_COMPOSE_IMAGE_ID=%%i"
+)
+
+echo [2/6] Building latest Docker image...
+docker build --label "%APP_LABEL%" -t "%IMAGE_NAME%" .
 if errorlevel 1 (
     echo [ERROR] Docker image build failed.
     goto failed
 )
 
-echo [3/4] Starting container...
-docker run -d ^
-    -p %HOST_PORT%:%CONTAINER_PORT% ^
-    --name "%CONTAINER_NAME%" ^
-    -v "%cd%\input:/app/input" ^
-    -v "%cd%\output:/app/output" ^
-    "%IMAGE_NAME%"
+echo [3/6] Starting LocalOCR Studio and PaddleOCR-VL...
+docker compose up -d --no-build
 if errorlevel 1 (
-    echo [ERROR] Docker container start failed.
+    echo [ERROR] Docker services failed to start.
     goto failed
 )
 
-echo [4/4] Waiting for web service...
+set "NEW_IMAGE_ID="
+for /f "usebackq delims=" %%i in (`docker image inspect "%IMAGE_NAME%" --format "{{.Id}}" 2^>nul`) do (
+    set "NEW_IMAGE_ID=%%i"
+)
+echo [4/6] Cleaning previous Docker image...
+if defined OLD_IMAGE_ID (
+    if defined NEW_IMAGE_ID (
+        if /i not "%OLD_IMAGE_ID%"=="%NEW_IMAGE_ID%" (
+            docker image rm "%OLD_IMAGE_ID%" >nul 2>nul
+        ) else (
+            echo       Docker image is unchanged.
+        )
+    ) else (
+        echo       New Docker image id was not found.
+    )
+) else (
+    echo       No previous Docker image found.
+)
+if defined OLD_COMPOSE_IMAGE_ID (
+    if defined NEW_IMAGE_ID (
+        if /i not "%OLD_COMPOSE_IMAGE_ID%"=="%NEW_IMAGE_ID%" (
+            docker image rm "%OLD_COMPOSE_IMAGE_ID%" >nul 2>nul
+        )
+    )
+)
+
+echo [5/6] Waiting for web service...
 for /l %%i in (1,1,45) do (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%APP_URL%' -TimeoutSec 2; if ($r.StatusCode -ge 200) { exit 0 } } catch { exit 1 }" >nul 2>nul
-    if not errorlevel 1 goto ready
+    if not errorlevel 1 goto web_ready
     timeout /t 1 /nobreak >nul
 )
 
@@ -90,8 +132,22 @@ echo        Opening the browser anyway: %APP_URL%
 start "" "%APP_URL%"
 goto done
 
+:web_ready
+echo [OK] LocalOCR Studio is ready.
+echo [6/6] Waiting for PaddleOCR-VL model service...
+for /l %%i in (1,1,300) do (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:%VL_HOST_PORT%/health' -TimeoutSec 3; if ($r.StatusCode -ge 200) { exit 0 } } catch { exit 1 }" >nul 2>nul
+    if not errorlevel 1 goto ready
+    timeout /t 2 /nobreak >nul
+)
+
+echo [WARN] LocalOCR Studio is ready, but PaddleOCR-VL is still warming up.
+echo        Check with: docker compose logs -f paddleocr-vl
+start "" "%APP_URL%"
+goto done
+
 :ready
-echo [OK] Service is ready.
+echo [OK] PaddleOCR-VL is ready.
 echo Opening browser: %APP_URL%
 start "" "%APP_URL%"
 
@@ -113,8 +169,8 @@ if defined TAILSCALE_URL (
 ) else (
     echo   Tailscale URL: install and log in to Tailscale, then restart this launcher.
 )
-echo   Input folder:  %cd%\input
-echo   Output folder: %cd%\output
+echo   Input folder:  %DATA_DIR%\input
+echo   Output folder: %DATA_DIR%\output
 echo =========================================
 echo.
 echo You can close this window. The Docker container will keep running.
